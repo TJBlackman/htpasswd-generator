@@ -7,7 +7,7 @@ Tiny server-rendered Go service for generating Apache-compatible `.htpasswd` ent
 - Renders a single HTML form and returns one generated `.htpasswd` line.
 - Supports `bcrypt`, `APR1`, `{SHA}`, `SHA-256 crypt`, and `SHA-512 crypt`.
 - Defaults to `bcrypt` with Apache-compatible cost bounds of `4` to `17`.
-- Avoids storing credentials, disables caching on dynamic responses, and keeps passwords out of logs and rendered output.
+- Persists non-secret form state in the URL and browser local storage, disables caching on dynamic responses, and keeps passwords out of logs, rendered output, and browser persistence.
 - Adds request body limits, rate limiting, hashing concurrency limits, CSRF tokens, and Go's built-in cross-origin protection.
 
 ## Project layout

@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -190,7 +191,7 @@ func (a *App) handleHealthz(w http.ResponseWriter, r *http.Request) {
 func (a *App) handleIndex(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
-		data := a.defaultPageData()
+		data := a.pageDataFromQuery(r.URL.Query())
 		data.CSRFToken = a.ensureCSRFCookie(w, r)
 		a.render(w, http.StatusOK, data)
 	case http.MethodPost:
@@ -272,26 +273,56 @@ func (a *App) defaultPageData() PageData {
 	return PageData{
 		Algorithms:        algorithmOptions,
 		SelectedAlgorithm: string(htpasswd.AlgBcrypt),
-		BcryptCost:        a.cfg.BcryptCost,
-		SHA2Rounds:        a.cfg.SHA2Rounds,
+		BcryptCost:        htpasswd.DefaultBcryptCost,
+		SHA2Rounds:        htpasswd.DefaultSHA2Rounds,
 	}
 }
 
-func (a *App) pageDataFromForm(r *http.Request) PageData {
-	data := a.defaultPageData()
-	data.Username = strings.TrimSpace(r.FormValue("username"))
+func (a *App) pageDataFromQuery(values url.Values) PageData {
+	return a.pageDataFromValues(values, false)
+}
 
-	if algorithm := strings.TrimSpace(r.FormValue("algorithm")); algorithm != "" {
+func (a *App) pageDataFromForm(r *http.Request) PageData {
+	return a.pageDataFromValues(r.Form, true)
+}
+
+func (a *App) pageDataFromValues(values url.Values, trimUsername bool) PageData {
+	data := a.defaultPageData()
+
+	username := values.Get("username")
+	if trimUsername {
+		username = strings.TrimSpace(username)
+	}
+	data.Username = username
+
+	if algorithm := strings.TrimSpace(values.Get("algorithm")); isSupportedAlgorithm(algorithm) {
 		data.SelectedAlgorithm = algorithm
 	}
-	if cost, err := strconv.Atoi(strings.TrimSpace(r.FormValue("bcrypt_cost"))); err == nil {
+	if cost, ok := parseBoundedInt(values.Get("bcrypt_cost"), htpasswd.MinBcryptCost, htpasswd.MaxBcryptCost); ok {
 		data.BcryptCost = cost
 	}
-	if rounds, err := strconv.Atoi(strings.TrimSpace(r.FormValue("sha2_rounds"))); err == nil {
+	if rounds, ok := parseBoundedInt(values.Get("sha2_rounds"), htpasswd.MinSHA2Rounds, htpasswd.MaxSHA2Rounds); ok {
 		data.SHA2Rounds = rounds
 	}
 
 	return data
+}
+
+func isSupportedAlgorithm(value string) bool {
+	for _, option := range algorithmOptions {
+		if option.Value == value {
+			return true
+		}
+	}
+	return false
+}
+
+func parseBoundedInt(raw string, min int, max int) (int, bool) {
+	parsed, err := strconv.Atoi(strings.TrimSpace(raw))
+	if err != nil || parsed < min || parsed > max {
+		return 0, false
+	}
+	return parsed, true
 }
 
 func (a *App) ensureCSRFCookie(w http.ResponseWriter, r *http.Request) string {

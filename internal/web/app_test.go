@@ -65,6 +65,98 @@ func TestGetIndexSetsCSRFCookie(t *testing.T) {
 	}
 }
 
+func TestGetIndexUsesExpectedDefaults(t *testing.T) {
+	t.Parallel()
+
+	app := newTestApp(t, testConfig())
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	rec := httptest.NewRecorder()
+
+	app.Routes().ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", rec.Code)
+	}
+
+	body := rec.Body.String()
+	if !strings.Contains(body, `id="username" name="username" type="text" autocomplete="username" value=""`) {
+		t.Fatal("expected blank username by default")
+	}
+	if !strings.Contains(body, `name="algorithm" value="bcrypt"`) || !strings.Contains(body, `value="bcrypt" data-hint="Portable, adaptive, and the best default for Apache htpasswd files." data-settings="bcrypt" checked`) {
+		t.Fatal("expected bcrypt to be selected by default")
+	}
+	if !strings.Contains(body, `id="bcrypt_cost" name="bcrypt_cost" type="number" min="4" max="17" value="10"`) {
+		t.Fatal("expected bcrypt cost default to be 10")
+	}
+	if !strings.Contains(body, `id="sha2_rounds" name="sha2_rounds" type="number" min="1000" max="999999999" value="5000"`) {
+		t.Fatal("expected sha2 rounds default to be 5000")
+	}
+}
+
+func TestGetIndexPrefillsValidQueryParams(t *testing.T) {
+	t.Parallel()
+
+	app := newTestApp(t, testConfig())
+	req := httptest.NewRequest(
+		http.MethodGet,
+		"/?username=alice&algorithm=sha512c&bcrypt_cost=12&sha2_rounds=7000",
+		nil,
+	)
+	rec := httptest.NewRecorder()
+
+	app.Routes().ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", rec.Code)
+	}
+
+	body := rec.Body.String()
+	if !strings.Contains(body, `id="username" name="username" type="text" autocomplete="username" value="alice"`) {
+		t.Fatal("expected username to be prefilled from query params")
+	}
+	if !strings.Contains(body, `value="sha512c" data-hint="Platform-dependent crypt() compatibility with a stronger SHA-crypt variant." data-settings="sha2" checked`) {
+		t.Fatal("expected sha512c to be selected from query params")
+	}
+	if !strings.Contains(body, `id="bcrypt_cost" name="bcrypt_cost" type="number" min="4" max="17" value="12"`) {
+		t.Fatal("expected bcrypt cost to be prefilled from query params")
+	}
+	if !strings.Contains(body, `id="sha2_rounds" name="sha2_rounds" type="number" min="1000" max="999999999" value="7000"`) {
+		t.Fatal("expected sha2 rounds to be prefilled from query params")
+	}
+}
+
+func TestGetIndexFallsBackForInvalidQueryParams(t *testing.T) {
+	t.Parallel()
+
+	app := newTestApp(t, testConfig())
+	req := httptest.NewRequest(
+		http.MethodGet,
+		"/?username=alice&algorithm=nope&bcrypt_cost=99&sha2_rounds=12",
+		nil,
+	)
+	rec := httptest.NewRecorder()
+
+	app.Routes().ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", rec.Code)
+	}
+
+	body := rec.Body.String()
+	if !strings.Contains(body, `id="username" name="username" type="text" autocomplete="username" value="alice"`) {
+		t.Fatal("expected username to remain populated")
+	}
+	if !strings.Contains(body, `value="bcrypt" data-hint="Portable, adaptive, and the best default for Apache htpasswd files." data-settings="bcrypt" checked`) {
+		t.Fatal("expected invalid algorithm to fall back to bcrypt")
+	}
+	if !strings.Contains(body, `id="bcrypt_cost" name="bcrypt_cost" type="number" min="4" max="17" value="10"`) {
+		t.Fatal("expected invalid bcrypt cost to fall back to 10")
+	}
+	if !strings.Contains(body, `id="sha2_rounds" name="sha2_rounds" type="number" min="1000" max="999999999" value="5000"`) {
+		t.Fatal("expected invalid sha2 rounds to fall back to 5000")
+	}
+}
+
 func TestPostRequiresCSRF(t *testing.T) {
 	t.Parallel()
 
