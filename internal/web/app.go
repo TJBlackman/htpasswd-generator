@@ -76,11 +76,11 @@ type PageData struct {
 }
 
 var algorithmOptions = []AlgorithmOption{
-	{Value: string(htpasswd.AlgBcrypt), Label: "bcrypt (recommended)", Hint: "Portable, adaptive, and the best default for Apache htpasswd files."},
-	{Value: string(htpasswd.AlgAPR1), Label: "APR1 / Apache MD5", Hint: "Compatibility mode for older setups that still expect $apr1$ hashes."},
-	{Value: string(htpasswd.AlgSHA1), Label: "SHA-1 ({SHA})", Hint: "Legacy and unsalted. Only use when you have to match an existing system."},
-	{Value: string(htpasswd.AlgSHA256C), Label: "SHA-256 crypt ($5$)", Hint: "Platform-dependent crypt() compatibility; confirm your Apache target supports it."},
-	{Value: string(htpasswd.AlgSHA512C), Label: "SHA-512 crypt ($6$)", Hint: "Platform-dependent crypt() compatibility with a stronger SHA-crypt variant."},
+	{Value: string(htpasswd.AlgBcrypt), Label: "bcrypt", Hint: "Portable, adaptive, and the best default for Apache htpasswd files."},
+	{Value: string(htpasswd.AlgAPR1), Label: "APR1", Hint: "Compatibility mode for older setups that still expect $apr1$ hashes."},
+	{Value: string(htpasswd.AlgSHA1), Label: "SHA-1", Hint: "Legacy and unsalted. Only use when you have to match an existing system."},
+	{Value: string(htpasswd.AlgSHA256C), Label: "SHA-256", Hint: "Platform-dependent crypt() compatibility; confirm your Apache target supports it."},
+	{Value: string(htpasswd.AlgSHA512C), Label: "SHA-512", Hint: "Platform-dependent crypt() compatibility with a stronger SHA-crypt variant."},
 }
 
 func LoadConfigFromEnv() (Config, error) {

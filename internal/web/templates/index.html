@@ -9,13 +9,12 @@
 </head>
 <body>
   <main class="shell">
-    <section class="hero">
-      <p class="eyebrow">Server-rendered Go service</p>
-      <h1>Generate Apache-compatible <code>.htpasswd</code> lines without storing credentials.</h1>
-      <p class="lede">The service hashes on demand, never echoes passwords back, and defaults to bcrypt with bounded cost settings that fit Apache compatibility.</p>
-    </section>
+    <header class="page-header">
+      <h1>htpasswd Generator</h1>
+      <p class="subtitle">Generate Apache-compatible <code>.htpasswd</code> entries. Nothing is stored or logged.</p>
+    </header>
 
-    <section class="panel">
+    <div class="card">
       {{if .Error}}
       <div class="alert" role="alert" aria-live="polite">
         <strong>Request failed.</strong>
@@ -29,63 +28,61 @@
         <div class="field">
           <label for="username">Username</label>
           <input id="username" name="username" type="text" autocomplete="username" value="{{.Username}}" maxlength="255" required>
-          <p class="hint">Apache usernames must be 255 bytes or fewer and cannot contain <code>:</code> or control characters.</p>
+          <p class="hint">Max 255 bytes. Cannot contain <code>:</code> or control characters.</p>
         </div>
 
         <div class="field">
           <label for="password">Password</label>
           <input id="password" name="password" type="password" autocomplete="new-password" required>
-          <p class="hint">Passwords are processed in memory only. They are not persisted or rendered back into the page.</p>
+          <p class="hint">Processed in memory only — never persisted or echoed back.</p>
         </div>
 
         <div class="field">
-          <label for="algorithm">Algorithm</label>
-          <select id="algorithm" name="algorithm">
+          <label>Algorithm</label>
+          <div class="pill-group" role="radiogroup" aria-label="Hash algorithm">
             {{range .Algorithms}}
-            <option value="{{.Value}}" {{if eq $.SelectedAlgorithm .Value}}selected{{end}}>{{.Label}}</option>
-            {{end}}
-          </select>
-          <div class="algorithm-grid">
-            {{range .Algorithms}}
-            <article class="algorithm-card {{if eq $.SelectedAlgorithm .Value}}active{{end}}" data-algorithm="{{.Value}}">
-              <h2>{{.Label}}</h2>
-              <p>{{.Hint}}</p>
-            </article>
+            <label class="pill{{if eq $.SelectedAlgorithm .Value}} active{{end}}">
+              <input type="radio" name="algorithm" value="{{.Value}}" data-hint="{{.Hint}}" data-settings="{{if eq .Value "bcrypt"}}bcrypt{{else if eq .Value "sha256c"}}sha2{{else if eq .Value "sha512c"}}sha2{{else}}{{end}}" {{if eq $.SelectedAlgorithm .Value}}checked{{end}}>
+              <span>{{.Label}}</span>
+            </label>
             {{end}}
           </div>
+          <p id="algo-hint" class="hint"></p>
         </div>
 
-        <div class="settings">
+        <div id="bcrypt-settings">
           <div class="field">
             <label for="bcrypt_cost">bcrypt cost</label>
             <input id="bcrypt_cost" name="bcrypt_cost" type="number" min="4" max="17" value="{{.BcryptCost}}" inputmode="numeric">
-            <p class="hint">Apache-compatible range: 4 to 17. Default: 10.</p>
+            <p class="hint">Apache-compatible range: 4–17.</p>
           </div>
+        </div>
 
+        <div id="sha2-settings">
           <div class="field">
             <label for="sha2_rounds">SHA-crypt rounds</label>
             <input id="sha2_rounds" name="sha2_rounds" type="number" min="1000" max="999999999" value="{{.SHA2Rounds}}" inputmode="numeric">
-            <p class="hint">Used for <code>$5$</code> and <code>$6$</code> hashes. Default: 5000.</p>
+            <p class="hint">For <code>$5$</code> and <code>$6$</code> hashes. Default: 5000.</p>
           </div>
         </div>
 
         <div class="actions">
-          <button type="submit">Generate Entry</button>
+          <button type="submit" class="btn btn-primary">Generate</button>
         </div>
       </form>
-    </section>
+    </div>
 
-    <section class="panel result-panel">
+    <div class="card">
       <div class="result-header">
-        <div>
-          <p class="eyebrow">Result</p>
-          <h2>Single-line output</h2>
+        <div class="result-header-left">
+          <span class="result-label">Result</span>
+          <span class="result-sub">Escaped text · <code>Cache-Control: no-store</code></span>
         </div>
-        <button id="copy-button" class="secondary" type="button" {{if not .ResultLine}}disabled{{end}}>Copy</button>
+        <button id="copy-button" class="btn btn-secondary" type="button" {{if not .ResultLine}}disabled{{end}}>Copy</button>
       </div>
-      <textarea id="result" rows="4" readonly spellcheck="false" aria-label="Generated htpasswd line">{{.ResultLine}}</textarea>
-      <p id="copy-status" class="hint">Output is rendered as escaped text and served with <code>Cache-Control: no-store</code>.</p>
-    </section>
+      <textarea id="result" rows="3" readonly spellcheck="false" aria-label="Generated htpasswd line">{{.ResultLine}}</textarea>
+      <p id="copy-status" class="hint"></p>
+    </div>
   </main>
 
   <script src="/static/app.js" defer></script>
