@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>htpasswd Generator</title>
+  <meta name="robots" content="noindex,nofollow">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <main class="shell">
+    <section class="hero">
+      <p class="eyebrow">Server-rendered Go service</p>
+      <h1>Generate Apache-compatible <code>.htpasswd</code> lines without storing credentials.</h1>
+      <p class="lede">The service hashes on demand, never echoes passwords back, and defaults to bcrypt with bounded cost settings that fit Apache compatibility.</p>
+    </section>
+
+    <section class="panel">
+      {{if .Error}}
+      <div class="alert" role="alert" aria-live="polite">
+        <strong>Request failed.</strong>
+        <span>{{.Error}}</span>
+      </div>
+      {{end}}
+
+      <form method="post" action="/" novalidate>
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+
+        <div class="field">
+          <label for="username">Username</label>
+          <input id="username" name="username" type="text" autocomplete="username" value="{{.Username}}" maxlength="255" required>
+          <p class="hint">Apache usernames must be 255 bytes or fewer and cannot contain <code>:</code> or control characters.</p>
+        </div>
+
+        <div class="field">
+          <label for="password">Password</label>
+          <input id="password" name="password" type="password" autocomplete="new-password" required>
+          <p class="hint">Passwords are processed in memory only. They are not persisted or rendered back into the page.</p>
+        </div>
+
+        <div class="field">
+          <label for="algorithm">Algorithm</label>
+          <select id="algorithm" name="algorithm">
+            {{range .Algorithms}}
+            <option value="{{.Value}}" {{if eq $.SelectedAlgorithm .Value}}selected{{end}}>{{.Label}}</option>
+            {{end}}
+          </select>
+          <div class="algorithm-grid">
+            {{range .Algorithms}}
+            <article class="algorithm-card {{if eq $.SelectedAlgorithm .Value}}active{{end}}" data-algorithm="{{.Value}}">
+              <h2>{{.Label}}</h2>
+              <p>{{.Hint}}</p>
+            </article>
+            {{end}}
+          </div>
+        </div>
+
+        <div class="settings">
+          <div class="field">
+            <label for="bcrypt_cost">bcrypt cost</label>
+            <input id="bcrypt_cost" name="bcrypt_cost" type="number" min="4" max="17" value="{{.BcryptCost}}" inputmode="numeric">
+            <p class="hint">Apache-compatible range: 4 to 17. Default: 10.</p>
+          </div>
+
+          <div class="field">
+            <label for="sha2_rounds">SHA-crypt rounds</label>
+            <input id="sha2_rounds" name="sha2_rounds" type="number" min="1000" max="999999999" value="{{.SHA2Rounds}}" inputmode="numeric">
+            <p class="hint">Used for <code>$5$</code> and <code>$6$</code> hashes. Default: 5000.</p>
+          </div>
+        </div>
+
+        <div class="actions">
+          <button type="submit">Generate Entry</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="panel result-panel">
+      <div class="result-header">
+        <div>
+          <p class="eyebrow">Result</p>
+          <h2>Single-line output</h2>
+        </div>
+        <button id="copy-button" class="secondary" type="button" {{if not .ResultLine}}disabled{{end}}>Copy</button>
+      </div>
+      <textarea id="result" rows="4" readonly spellcheck="false" aria-label="Generated htpasswd line">{{.ResultLine}}</textarea>
+      <p id="copy-status" class="hint">Output is rendered as escaped text and served with <code>Cache-Control: no-store</code>.</p>
+    </section>
+  </main>
+
+  <script src="/static/app.js" defer></script>
+</body>
+</html>
