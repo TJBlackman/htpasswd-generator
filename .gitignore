@@ -1,3 +1,4 @@
 .env
 htpasswdgen
 dist/
+.aws-sam/
