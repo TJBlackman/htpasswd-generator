@@ -19,6 +19,7 @@ type Config struct {
 	BcryptCost        int
 	SHA2Rounds        int
 	HashConcurrency   int
+	HashSemaphore     chan struct{}
 	AllowedOrigins    []string
 	LogLevel          slog.Level
 	ReadHeaderTimeout time.Duration

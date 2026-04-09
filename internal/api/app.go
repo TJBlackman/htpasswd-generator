@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"mime"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -60,9 +61,13 @@ func New(logger *slog.Logger, cfg Config) (*App, error) {
 	app := &App{
 		cfg:            cfg,
 		log:            logger,
-		hashSem:        make(chan struct{}, cfg.HashConcurrency),
 		allowedOrigins: make(map[string]struct{}, len(cfg.AllowedOrigins)),
 		generateLine:   htpasswd.GenerateLine,
+	}
+	if cfg.HashSemaphore != nil {
+		app.hashSem = cfg.HashSemaphore
+	} else {
+		app.hashSem = make(chan struct{}, cfg.HashConcurrency)
 	}
 	for _, origin := range cfg.AllowedOrigins {
 		app.allowedOrigins[origin] = struct{}{}
@@ -109,13 +114,13 @@ func (a *App) handleGenerate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	reqBody, err := decodeGenerateRequest(r)
+	reqBody, err := decodeGenerateRequest(r, a.cfg.MaxBodyBytes)
 	if err != nil {
 		switch {
 		case isBodyTooLarge(err):
 			writeJSONError(w, http.StatusRequestEntityTooLarge, "payload_too_large", "request body exceeds the maximum allowed size")
 		case errors.Is(err, errUnsupportedMediaType):
-			writeJSONError(w, http.StatusUnsupportedMediaType, "unsupported_media_type", "content type must be application/json or application/x-www-form-urlencoded")
+			writeJSONError(w, http.StatusUnsupportedMediaType, "unsupported_media_type", "content type must be application/json, application/x-www-form-urlencoded, or multipart/form-data")
 		default:
 			writeJSONError(w, http.StatusBadRequest, "invalid_request", err.Error())
 		}
@@ -187,7 +192,7 @@ func (a *App) buildOptions(req generateRequest) (htpasswd.Options, error) {
 
 var errUnsupportedMediaType = errors.New("unsupported media type")
 
-func decodeGenerateRequest(r *http.Request) (generateRequest, error) {
+func decodeGenerateRequest(r *http.Request, multipartMaxMemory int64) (generateRequest, error) {
 	contentType := strings.TrimSpace(r.Header.Get("Content-Type"))
 	mediaType, _, err := mime.ParseMediaType(contentType)
 	if err != nil {
@@ -199,6 +204,8 @@ func decodeGenerateRequest(r *http.Request) (generateRequest, error) {
 		return decodeJSONRequest(r)
 	case "application/x-www-form-urlencoded":
 		return decodeFormRequest(r)
+	case "multipart/form-data":
+		return decodeMultipartFormRequest(r, multipartMaxMemory)
 	default:
 		return generateRequest{}, errUnsupportedMediaType
 	}
@@ -240,19 +247,43 @@ func decodeFormRequest(r *http.Request) (generateRequest, error) {
 		return generateRequest{}, fmt.Errorf("request body must be valid form data: %w", err)
 	}
 
-	bcryptCost, err := optionalFormInt(r.FormValue("bcrypt_cost"), "bcrypt_cost")
+	return decodeFormValues(r.Form)
+}
+
+func decodeMultipartFormRequest(r *http.Request, maxMemory int64) (generateRequest, error) {
+	if err := r.ParseMultipartForm(maxMemory); err != nil {
+		if isBodyTooLarge(err) {
+			return generateRequest{}, err
+		}
+		return generateRequest{}, fmt.Errorf("request body must be valid form data: %w", err)
+	}
+	if r.MultipartForm != nil {
+		defer r.MultipartForm.RemoveAll()
+
+		for _, files := range r.MultipartForm.File {
+			if len(files) > 0 {
+				return generateRequest{}, errors.New("file uploads are not supported")
+			}
+		}
+	}
+
+	return decodeFormValues(r.Form)
+}
+
+func decodeFormValues(values url.Values) (generateRequest, error) {
+	bcryptCost, err := optionalFormInt(values.Get("bcrypt_cost"), "bcrypt_cost")
 	if err != nil {
 		return generateRequest{}, err
 	}
-	sha2Rounds, err := optionalFormInt(r.FormValue("sha2_rounds"), "sha2_rounds")
+	sha2Rounds, err := optionalFormInt(values.Get("sha2_rounds"), "sha2_rounds")
 	if err != nil {
 		return generateRequest{}, err
 	}
 
 	return generateRequest{
-		Username:   strings.TrimSpace(r.FormValue("username")),
-		Password:   r.FormValue("password"),
-		Algorithm:  strings.TrimSpace(r.FormValue("algorithm")),
+		Username:   strings.TrimSpace(values.Get("username")),
+		Password:   values.Get("password"),
+		Algorithm:  strings.TrimSpace(values.Get("algorithm")),
 		BcryptCost: bcryptCost,
 		SHA2Rounds: sha2Rounds,
 	}, nil

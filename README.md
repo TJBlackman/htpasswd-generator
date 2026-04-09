@@ -4,7 +4,7 @@ Tiny Go service for generating Apache-compatible `.htpasswd` entries in the cano
 
 ## What it does
 
-- Existing app: server-rendered HTML form for interactive use.
+- Existing app: server-rendered HTML form for interactive use, now with the API routes available on the same server.
 - New app: API-only endpoint for local use or AWS Lambda deployment.
 - Supports `bcrypt`, `APR1`, `{SHA}`, `SHA-256 crypt`, and `SHA-512 crypt`.
 - Defaults to `bcrypt` with Apache-compatible cost bounds of `4` to `17`.
@@ -16,7 +16,7 @@ Tiny Go service for generating Apache-compatible `.htpasswd` entries in the cano
 - `cmd/htpasswdapi`: API entrypoint for local server or AWS Lambda
 - `internal/htpasswd`: hash generation and validation logic
 - `internal/web`: HTTP handlers, templates, static assets, middleware for the HTML app
-- `internal/api`: JSON API handlers, CORS, config, and Lambda adapter
+- `internal/api`: API handlers, CORS, config, and Lambda adapter
 - `template.yaml`: AWS SAM template for Lambda + API Gateway HTTP API
 
 ## Configuration
@@ -33,7 +33,7 @@ Supported settings:
 - `RATE_BURST` default `3` for the HTML app only
 - `HASH_CONCURRENCY` default `2`
 - `COOKIE_SECURE` default `true` for the HTML app only
-- `ALLOWED_ORIGINS` default empty for the API app; use a comma-separated list with schemes, for example `https://trevorblackman.dev,http://localhost:8080`
+- `ALLOWED_ORIGINS` default empty for API routes, including when they are served from the normal HTML app; use a comma-separated list with schemes, for example `https://trevorblackman.dev,http://localhost:8080`
 - `LOG_LEVEL` default `INFO` for the API app
 
 ## Local development
@@ -56,18 +56,47 @@ wsl -u trevor -- bash -lc 'cd /mnt/c/Users/Trevor/Projects/htpasswd-generator &&
 
 Then visit `http://localhost:8080`.
 
+The normal server now exposes:
+
+- `GET /`
+- `GET /healthz`
+- `POST /v1/htpasswd`
+- `OPTIONS /v1/htpasswd`
+
 ### API app
 
-Run the API locally:
+Run the API-only server locally:
 
 ```bash
 go run ./cmd/htpasswdapi
 ```
 
-Endpoints:
+This remains useful for API-only local use and for keeping local behavior aligned with the AWS Lambda deployment.
+
+Endpoints exposed by the API surface:
 
 - `GET /healthz`
 - `POST /v1/htpasswd`
+
+Supported request content types for `POST /v1/htpasswd`:
+
+- `application/json`
+- `application/x-www-form-urlencoded`
+- `multipart/form-data`
+
+The endpoint accepts the same fields in all three formats:
+
+- `username` required
+- `password` required
+- `algorithm` required
+- `bcrypt_cost` optional, only used for `bcrypt`
+- `sha2_rounds` optional, only used for `sha256c` and `sha512c`
+
+For browser or frontend clients:
+
+- Send `Content-Type: application/json` when posting a JSON body.
+- Send `Content-Type: application/x-www-form-urlencoded` when posting `URLSearchParams`.
+- Do not set `Content-Type` manually when posting `FormData`; the browser must add the multipart boundary.
 
 Example JSON request:
 
@@ -77,7 +106,24 @@ curl -i http://localhost:8080/v1/htpasswd \
   -d '{"username":"alice","password":"secret","algorithm":"bcrypt","bcrypt_cost":10}'
 ```
 
-Example form request:
+```js
+const response = await fetch("http://localhost:8080/v1/htpasswd", {
+  method: "POST",
+  headers: {
+    "Content-Type": "application/json",
+  },
+  body: JSON.stringify({
+    username: "alice",
+    password: "secret",
+    algorithm: "bcrypt",
+    bcrypt_cost: 10,
+  }),
+});
+
+const data = await response.json();
+```
+
+Example URL-encoded form request:
 
 ```bash
 curl -i http://localhost:8080/v1/htpasswd \
@@ -85,7 +131,56 @@ curl -i http://localhost:8080/v1/htpasswd \
   --data 'username=alice&password=secret&algorithm=apr1'
 ```
 
-Example response:
+```js
+const body = new URLSearchParams({
+  username: "alice",
+  password: "secret",
+  algorithm: "apr1",
+});
+
+const response = await fetch("http://localhost:8080/v1/htpasswd", {
+  method: "POST",
+  headers: {
+    "Content-Type": "application/x-www-form-urlencoded",
+  },
+  body,
+});
+
+const data = await response.json();
+```
+
+Example multipart `FormData` request:
+
+```bash
+curl -i http://localhost:8080/v1/htpasswd \
+  -F 'username=alice' \
+  -F 'password=secret' \
+  -F 'algorithm=apr1'
+```
+
+```js
+const body = new FormData();
+body.append("username", "alice");
+body.append("password", "secret");
+body.append("algorithm", "apr1");
+
+const response = await fetch("http://localhost:8080/v1/htpasswd", {
+  method: "POST",
+  body,
+});
+
+const data = await response.json();
+```
+
+Health response:
+
+```json
+{
+  "status": "ok"
+}
+```
+
+Generate response:
 
 ```json
 {

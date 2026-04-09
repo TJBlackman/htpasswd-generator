@@ -35,6 +35,7 @@ type Config struct {
 	RateRPS           rate.Limit
 	RateBurst         int
 	HashConcurrency   int
+	HashSemaphore     chan struct{}
 	CookieSecure      bool
 	ReadHeaderTimeout time.Duration
 	ReadTimeout       time.Duration
@@ -150,12 +151,17 @@ func New(logger *slog.Logger, cfg Config) (*App, error) {
 		return nil, fmt.Errorf("load static assets: %w", err)
 	}
 
+	hashSem := cfg.HashSemaphore
+	if hashSem == nil {
+		hashSem = make(chan struct{}, cfg.HashConcurrency)
+	}
+
 	return &App{
 		cfg:       cfg,
 		log:       logger,
 		templates: templates,
 		static:    http.StripPrefix("/static/", http.FileServer(http.FS(staticFS))),
-		hashSem:   make(chan struct{}, cfg.HashConcurrency),
+		hashSem:   hashSem,
 		limiters:  make(map[string]*visitorLimiter),
 	}, nil
 }

@@ -282,3 +282,17 @@ func TestMaxBodyBytes(t *testing.T) {
 		t.Fatalf("expected 400 for oversized body, got %d", rec.Code)
 	}
 }
+
+func TestNewUsesProvidedHashSemaphore(t *testing.T) {
+	t.Parallel()
+
+	cfg := testConfig()
+	shared := make(chan struct{}, 1)
+	cfg.HashSemaphore = shared
+
+	app := newTestApp(t, cfg)
+
+	if app.hashSem != shared {
+		t.Fatal("expected app to use provided hash semaphore")
+	}
+}
