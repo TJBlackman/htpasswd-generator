@@ -2,3 +2,4 @@
 /htpasswdgen
 dist/
 .aws-sam/
+local/

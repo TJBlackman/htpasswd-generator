@@ -6,7 +6,7 @@ The format is based on Keep a Changelog and the project follows SemVer.
 
 ## [Unreleased]
 
-- No unreleased changes yet.
+- Added README instructions for logging in to an authenticated Docker registry and pushing tagged images.
 
 ## [v1.0.0] - 2026-04-09
 

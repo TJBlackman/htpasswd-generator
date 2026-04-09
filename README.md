@@ -86,14 +86,6 @@ For local untagged builds, the fallback version defaults are defined in `interna
 
 ## Local development
 
-The implementation follows the guide in `plan.md`, but local verification in this workspace was done with Go `1.25.5` because that is the installed toolchain. The Docker image is pinned to Go `1.26.2`.
-
-Create a local `.env` from the example and adjust any defaults you want to override:
-
-```bash
-cp .env.example .env
-```
-
 Run the unified server from WSL2:
 
 ```bash
@@ -263,10 +255,65 @@ go build -trimpath -ldflags="-s -w -X htpasswd-generator/internal/buildinfo.Vers
 
 Build the unified server image:
 
+> Note: Use the command `wsl -u trevor` to enter Ubuntu before building images.
+
 ```bash
+VERSION="${VERSION:-v1.0.0}"
+COMMIT="${COMMIT:-unknown}"
+BUILD_TIME="${BUILD_TIME:-unknown}"
+
 docker build \
-  --build-arg VERSION="${VERSION:v1.0.0}" \
-  --build-arg COMMIT="${COMMIT:-unknown}" \
-  --build-arg BUILD_TIME="${BUILD_TIME:-unknown}" \
-  -t htpasswd-generator:${VERSION:v1.0.0} .
+  --build-arg VERSION="${VERSION}" \
+  --build-arg COMMIT="${COMMIT}" \
+  --build-arg BUILD_TIME="${BUILD_TIME}" \
+  -t "htpasswd-generator:${VERSION}" .
 ```
+
+Push the image to an authenticated registry:
+
+> Use the registry host in Docker commands, not the full `https://` URL.
+
+Example using `docker-registry.eclypses.com` from WSL2 or another Bash shell:
+
+```bash
+REGISTRY="docker-registry.eclypses.com"
+IMAGE="htpasswd-generator"
+VERSION="${VERSION:-v1.0.0}"
+
+echo "YOUR_PASSWORD" | docker login "${REGISTRY}" \
+  --username "YOUR_USERNAME" \
+  --password-stdin
+
+docker tag "${IMAGE}:${VERSION}" "${REGISTRY}/${IMAGE}:${VERSION}"
+docker push "${REGISTRY}/${IMAGE}:${VERSION}"
+```
+
+If the registry requires a namespace or project path, include it in the destination tag:
+
+```bash
+REGISTRY="docker-registry.eclypses.com"
+NAMESPACE="team-or-project"
+IMAGE="htpasswd-generator"
+VERSION="${VERSION:-v1.0.0}"
+
+docker tag "${IMAGE}:${VERSION}" "${REGISTRY}/${NAMESPACE}/${IMAGE}:${VERSION}"
+docker push "${REGISTRY}/${NAMESPACE}/${IMAGE}:${VERSION}"
+```
+
+Example using PowerShell:
+
+```powershell
+$Registry = "docker-registry.eclypses.com"
+$Image = "htpasswd-generator"
+$Version = if ($env:VERSION) { $env:VERSION } else { "v1.0.0" }
+
+docker login $Registry --username YOUR_USERNAME
+docker tag "${Image}:${Version}" "${Registry}/${Image}:${Version}"
+docker push "${Registry}/${Image}:${Version}"
+```
+
+Notes:
+
+- Replace `YOUR_USERNAME` with the registry username.
+- Prefer `docker login --password-stdin` in scripts or CI so the password is not exposed in shell history.
+- If `docker push` fails with an x509 or certificate error, the registry may be using a private CA that must be trusted by the Docker daemon on your machine.
