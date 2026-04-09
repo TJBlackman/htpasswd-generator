@@ -42,6 +42,47 @@ Project releases follow SemVer and use annotated Git tags as the source of truth
 - Optional SemVer prerelease and build suffixes are allowed when needed.
 - The public API stays on `/api/v1/htpasswd` for patch and minor releases.
 - A breaking API change should introduce a new route namespace such as `/api/v2/...` and bump the major version at the same time.
+- The current released version is `v1.0.0`.
+- Version history and unreleased work are tracked in `CHANGELOG.md`.
+
+## Release process
+
+Use `CHANGELOG.md` to decide the next version number before creating a release:
+
+1. Add every user-visible change to the `Unreleased` section in `CHANGELOG.md` as you work.
+2. Choose the next version with SemVer rules.
+3. When releasing, rename `Unreleased` entries into a dated section such as `## [v1.0.1] - 2026-04-09` and create a fresh empty `Unreleased` section above it.
+4. Create an annotated Git tag for that version.
+5. Build and publish artifacts using the same tag value.
+
+SemVer guidance for the next version:
+
+- Use a patch release such as `v1.0.1` for backward-compatible fixes, docs-only changes that ship with a release, or small internal improvements with no API break.
+- Use a minor release such as `v1.1.0` for backward-compatible features.
+- Use a major release such as `v2.0.0` for breaking API or behavior changes.
+
+Typical release flow:
+
+```bash
+# 1. Update CHANGELOG.md and commit the release notes.
+
+# 2. Create the annotated release tag.
+git tag -a v1.0.1 -m "Release v1.0.1"
+
+# 3. Capture build metadata from the tag.
+VERSION=$(git describe --tags --exact-match --match 'v[0-9]*')
+COMMIT=$(git rev-parse --short=12 HEAD)
+BUILD_TIME=$(git show -s --format=%cI HEAD)
+
+# 4. Build the release image.
+docker build \
+  --build-arg VERSION="${VERSION}" \
+  --build-arg COMMIT="${COMMIT}" \
+  --build-arg BUILD_TIME="${BUILD_TIME}" \
+  -t htpasswd-generator:${VERSION} .
+```
+
+For local untagged builds, the fallback version defaults are defined in `internal/buildinfo/buildinfo.go` and `Dockerfile`. Those defaults should be updated when the repo's baseline version advances.
 
 ## Local development
 
@@ -224,8 +265,8 @@ Build the unified server image:
 
 ```bash
 docker build \
-  --build-arg VERSION="${VERSION:-v1.0.0}" \
+  --build-arg VERSION="${VERSION:v1.0.0}" \
   --build-arg COMMIT="${COMMIT:-unknown}" \
   --build-arg BUILD_TIME="${BUILD_TIME:-unknown}" \
-  -t htpasswd-generator:${VERSION:-dev} .
+  -t htpasswd-generator:${VERSION:v1.0.0} .
 ```
