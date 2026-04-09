@@ -15,25 +15,27 @@ import (
 )
 
 func main() {
-	logger := slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
-	logger.Info("build metadata", "version", buildinfo.Version, "commit", buildinfo.Commit, "build_time", buildinfo.BuildTime)
+	bootstrapLogger := slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
+	bootstrapLogger.Info("build metadata", "version", buildinfo.Version, "commit", buildinfo.Commit, "build_time", buildinfo.BuildTime)
 
 	if err := loadDefaultDotEnv(); err != nil {
-		logger.Error("failed to load .env", "err", err)
+		bootstrapLogger.Error("failed to load .env", "err", err)
 		os.Exit(1)
 	}
 
 	cfg, err := web.LoadConfigFromEnv()
 	if err != nil {
-		logger.Error("invalid configuration", "err", err)
+		bootstrapLogger.Error("invalid configuration", "err", err)
 		os.Exit(1)
 	}
 
 	apiCfg, err := api.LoadConfigFromEnv()
 	if err != nil {
-		logger.Error("invalid API configuration", "err", err)
+		bootstrapLogger.Error("invalid API configuration", "err", err)
 		os.Exit(1)
 	}
+
+	logger := slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: apiCfg.LogLevel}))
 
 	sharedHashSemaphore := make(chan struct{}, cfg.HashConcurrency)
 	cfg.HashSemaphore = sharedHashSemaphore

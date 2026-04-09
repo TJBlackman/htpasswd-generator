@@ -88,7 +88,7 @@ var algorithmOptions = []AlgorithmOption{
 func LoadConfigFromEnv() (Config, error) {
 	cfg := Config{
 		ListenAddr:        ":8080",
-		MaxBodyBytes:      8 * 1024,
+		MaxBodyBytes:      32 * 1024,
 		BcryptCost:        htpasswd.DefaultBcryptCost,
 		SHA2Rounds:        htpasswd.DefaultSHA2Rounds,
 		RateRPS:           rate.Limit(1),
@@ -169,7 +169,6 @@ func New(logger *slog.Logger, cfg Config) (*App, error) {
 func (a *App) Routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("/static/", a.static)
-	mux.HandleFunc("/healthz", a.handleHealthz)
 	mux.HandleFunc("/", a.handleIndex)
 
 	cop := http.NewCrossOriginProtection()
@@ -181,17 +180,6 @@ func (a *App) Routes() http.Handler {
 	handler = a.recoverPanic(handler)
 
 	return handler
-}
-
-func (a *App) handleHealthz(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-
-	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write([]byte("ok\n"))
 }
 
 func (a *App) handleIndex(w http.ResponseWriter, r *http.Request) {

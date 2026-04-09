@@ -18,6 +18,12 @@ import (
 
 const maxCORSAgeSeconds = "600"
 
+const (
+	RoutePrefix  = "/api/v1/"
+	HealthzPath  = "/api/v1/healthz"
+	GeneratePath = "/api/v1/htpasswd"
+)
+
 type App struct {
 	cfg            Config
 	log            *slog.Logger
@@ -84,8 +90,8 @@ func (a *App) Routes() http.Handler {
 
 func (a *App) routes() http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("/healthz", a.handleHealthz)
-	mux.HandleFunc("/v1/htpasswd", a.handleGenerate)
+	mux.HandleFunc(HealthzPath, a.handleHealthz)
+	mux.HandleFunc(GeneratePath, a.handleGenerate)
 
 	handler := http.Handler(mux)
 	handler = a.limitBody(handler)
@@ -338,7 +344,7 @@ func (a *App) cors(next http.Handler) http.Handler {
 			w.Header().Add("Vary", "Origin")
 			if _, ok := a.allowedOrigins[origin]; ok {
 				w.Header().Set("Access-Control-Allow-Origin", origin)
-				if r.Method == http.MethodOptions && r.URL.Path == "/v1/htpasswd" {
+				if r.Method == http.MethodOptions && r.URL.Path == GeneratePath {
 					w.Header().Set("Access-Control-Allow-Methods", "POST, OPTIONS")
 					w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
 					w.Header().Set("Access-Control-Max-Age", maxCORSAgeSeconds)

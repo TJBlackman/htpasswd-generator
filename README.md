@@ -4,20 +4,18 @@ Tiny Go service for generating Apache-compatible `.htpasswd` entries in the cano
 
 ## What it does
 
-- Existing app: server-rendered HTML form for interactive use, now with the API routes available on the same server.
-- New app: API-only endpoint for local use or AWS Lambda deployment.
+- Serves a server-rendered HTML form for interactive use.
+- Serves JSON API routes from the same process under `/api/v1/*`.
 - Supports `bcrypt`, `APR1`, `{SHA}`, `SHA-256 crypt`, and `SHA-512 crypt`.
 - Defaults to `bcrypt` with Apache-compatible cost bounds of `4` to `17`.
 - Keeps passwords out of logs and responses, applies request body limits, and uses a hashing concurrency guard.
 
 ## Project layout
 
-- `cmd/htpasswdgen`: HTML app entrypoint
-- `cmd/htpasswdapi`: API entrypoint for local server or AWS Lambda
+- `cmd/htpasswdgen`: unified server entrypoint
 - `internal/htpasswd`: hash generation and validation logic
-- `internal/web`: HTTP handlers, templates, static assets, middleware for the HTML app
-- `internal/api`: API handlers, CORS, config, and Lambda adapter
-- `template.yaml`: AWS SAM template for Lambda + API Gateway HTTP API
+- `internal/web`: HTTP handlers, templates, static assets, and middleware for the HTML app
+- `internal/api`: API handlers, CORS, and config for the unified server
 
 ## Configuration
 
@@ -26,15 +24,15 @@ Configuration can come from exported environment variables or a repo-local `.env
 Supported settings:
 
 - `LISTEN_ADDR` default `:8080`
-- `MAX_BODY_BYTES` default `8192`
+- `MAX_BODY_BYTES` default `32768`
 - `BCRYPT_COST` default `10`
 - `SHA2_ROUNDS` default `5000`
 - `RATE_RPS` default `1` for the HTML app only
 - `RATE_BURST` default `3` for the HTML app only
 - `HASH_CONCURRENCY` default `2`
 - `COOKIE_SECURE` default `true` for the HTML app only
-- `ALLOWED_ORIGINS` default empty for API routes, including when they are served from the normal HTML app; use a comma-separated list with schemes, for example `https://trevorblackman.dev,http://localhost:8080`
-- `LOG_LEVEL` default `INFO` for the API app
+- `ALLOWED_ORIGINS` default empty for `/api/v1/*`; use a comma-separated list with schemes, for example `https://trevorblackman.dev,http://localhost:8080`
+- `LOG_LEVEL` default `INFO` for the unified server logger
 
 ## Versioning
 
@@ -42,8 +40,8 @@ Project releases follow SemVer and use annotated Git tags as the source of truth
 
 - Tag format: `vMAJOR.MINOR.PATCH`
 - Optional SemVer prerelease and build suffixes are allowed when needed.
-- The public API stays on `/v1/htpasswd` for patch and minor releases.
-- A breaking API change should introduce a new route namespace such as `/v2/...` and bump the major version at the same time.
+- The public API stays on `/api/v1/htpasswd` for patch and minor releases.
+- A breaking API change should introduce a new route namespace such as `/api/v2/...` and bump the major version at the same time.
 
 ## Local development
 
@@ -55,9 +53,7 @@ Create a local `.env` from the example and adjust any defaults you want to overr
 cp .env.example .env
 ```
 
-### HTML app
-
-Run the original server-rendered app from WSL2:
+Run the unified server from WSL2:
 
 ```bash
 wsl -u trevor -- bash -lc 'cd /mnt/c/Users/Trevor/Projects/htpasswd-generator && go run ./cmd/htpasswdgen'
@@ -65,29 +61,16 @@ wsl -u trevor -- bash -lc 'cd /mnt/c/Users/Trevor/Projects/htpasswd-generator &&
 
 Then visit `http://localhost:8080`.
 
-The normal server now exposes:
+Routes exposed by the server:
 
 - `GET /`
-- `GET /healthz`
-- `POST /v1/htpasswd`
-- `OPTIONS /v1/htpasswd`
+- `POST /`
+- `GET /static/*`
+- `GET /api/v1/healthz`
+- `POST /api/v1/htpasswd`
+- `OPTIONS /api/v1/htpasswd`
 
-### API app
-
-Run the API-only server locally:
-
-```bash
-go run ./cmd/htpasswdapi
-```
-
-This remains useful for API-only local use and for keeping local behavior aligned with the AWS Lambda deployment.
-
-Endpoints exposed by the API surface:
-
-- `GET /healthz`
-- `POST /v1/htpasswd`
-
-Supported request content types for `POST /v1/htpasswd`:
+Supported request content types for `POST /api/v1/htpasswd`:
 
 - `application/json`
 - `application/x-www-form-urlencoded`
@@ -110,13 +93,13 @@ For browser or frontend clients:
 Example JSON request:
 
 ```bash
-curl -i http://localhost:8080/v1/htpasswd \
+curl -i http://localhost:8080/api/v1/htpasswd \
   -H "Content-Type: application/json" \
   -d '{"username":"alice","password":"secret","algorithm":"bcrypt","bcrypt_cost":10}'
 ```
 
 ```js
-const response = await fetch("http://localhost:8080/v1/htpasswd", {
+const response = await fetch("http://localhost:8080/api/v1/htpasswd", {
   method: "POST",
   headers: {
     "Content-Type": "application/json",
@@ -135,7 +118,7 @@ const data = await response.json();
 Example URL-encoded form request:
 
 ```bash
-curl -i http://localhost:8080/v1/htpasswd \
+curl -i http://localhost:8080/api/v1/htpasswd \
   -H "Content-Type: application/x-www-form-urlencoded" \
   --data 'username=alice&password=secret&algorithm=apr1'
 ```
@@ -147,7 +130,7 @@ const body = new URLSearchParams({
   algorithm: "apr1",
 });
 
-const response = await fetch("http://localhost:8080/v1/htpasswd", {
+const response = await fetch("http://localhost:8080/api/v1/htpasswd", {
   method: "POST",
   headers: {
     "Content-Type": "application/x-www-form-urlencoded",
@@ -161,7 +144,7 @@ const data = await response.json();
 Example multipart `FormData` request:
 
 ```bash
-curl -i http://localhost:8080/v1/htpasswd \
+curl -i http://localhost:8080/api/v1/htpasswd \
   -F 'username=alice' \
   -F 'password=secret' \
   -F 'algorithm=apr1'
@@ -173,7 +156,7 @@ body.append("username", "alice");
 body.append("password", "secret");
 body.append("algorithm", "apr1");
 
-const response = await fetch("http://localhost:8080/v1/htpasswd", {
+const response = await fetch("http://localhost:8080/api/v1/htpasswd", {
   method: "POST",
   body,
 });
@@ -199,46 +182,6 @@ Generate response:
   "algorithm": "bcrypt"
 }
 ```
-
-## AWS SAM deployment
-
-The API app is deployable as an AWS Lambda behind API Gateway HTTP API with SAM CLI.
-
-Build the serverless app:
-
-```bash
-sam build
-```
-
-Run it locally through SAM:
-
-```bash
-sam local start-api
-```
-
-Deploy it:
-
-```bash
-sam deploy --guided
-```
-
-The template provisions:
-
-- one `AWS::Serverless::HttpApi`
-- one `AWS::Serverless::Function`
-- `POST /v1/htpasswd`
-- `OPTIONS /v1/htpasswd`
-- `GET /healthz`
-
-Defaults in `template.yaml`:
-
-- Lambda base image `public.ecr.aws/lambda/provided:al2023`
-- architecture `arm64`
-- memory `256`
-- timeout `10`
-- reserved concurrency `2`
-- stage throttling rate `5`
-- stage throttling burst `10`
 
 ## Verification
 
@@ -269,21 +212,15 @@ BUILD_TIME=$(git show -s --format=%cI HEAD)
 
 Local untagged builds can use the defaults from `internal/buildinfo` or pass a prerelease value such as `v0.0.0-dev+$(git rev-parse --short=12 HEAD)`.
 
-Build the HTML app binary with embedded metadata:
+Build the unified server binary with embedded metadata:
 
 ```bash
 go build -trimpath -ldflags="-s -w -X htpasswd-generator/internal/buildinfo.Version=${VERSION} -X htpasswd-generator/internal/buildinfo.Commit=${COMMIT} -X htpasswd-generator/internal/buildinfo.BuildTime=${BUILD_TIME}" -o ./dist/htpasswdgen ./cmd/htpasswdgen
 ```
 
-Build the API app binary with embedded metadata:
-
-```bash
-go build -trimpath -ldflags="-s -w -X htpasswd-generator/internal/buildinfo.Version=${VERSION} -X htpasswd-generator/internal/buildinfo.Commit=${COMMIT} -X htpasswd-generator/internal/buildinfo.BuildTime=${BUILD_TIME}" -o ./dist/htpasswdapi ./cmd/htpasswdapi
-```
-
 ## Container
 
-Build the existing HTML app image:
+Build the unified server image:
 
 ```bash
 docker build \
@@ -291,15 +228,4 @@ docker build \
   --build-arg COMMIT="${COMMIT:-unknown}" \
   --build-arg BUILD_TIME="${BUILD_TIME:-unknown}" \
   -t htpasswd-generator:${VERSION:-dev} .
-```
-
-Build the API image:
-
-```bash
-docker build \
-  --build-arg VERSION="${VERSION:-v0.0.0-dev}" \
-  --build-arg COMMIT="${COMMIT:-unknown}" \
-  --build-arg BUILD_TIME="${BUILD_TIME:-unknown}" \
-  -f Dockerfile.api \
-  -t htpasswd-generator-api:${VERSION:-dev} .
 ```

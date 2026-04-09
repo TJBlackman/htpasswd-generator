@@ -90,7 +90,7 @@ func TestComposeRoutesServesAPIGenerate(t *testing.T) {
 
 	handler := newComposedHandler(t)
 	body := []byte(`{"username":"alice","password":"secret","algorithm":"bcrypt","bcrypt_cost":10}`)
-	req := httptest.NewRequest(http.MethodPost, "/v1/htpasswd", bytes.NewReader(body))
+	req := httptest.NewRequest(http.MethodPost, api.GeneratePath, bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
 
@@ -127,7 +127,7 @@ func TestComposeRoutesServesAPIMultipartGenerate(t *testing.T) {
 		t.Fatalf("writer.Close returned error: %v", err)
 	}
 
-	req := httptest.NewRequest(http.MethodPost, "/v1/htpasswd", bytes.NewReader(body.Bytes()))
+	req := httptest.NewRequest(http.MethodPost, api.GeneratePath, bytes.NewReader(body.Bytes()))
 	req.Header.Set("Content-Type", writer.FormDataContentType())
 	rec := httptest.NewRecorder()
 
@@ -151,7 +151,7 @@ func TestComposeRoutesServesAPIOptions(t *testing.T) {
 	t.Parallel()
 
 	handler := newComposedHandler(t)
-	req := httptest.NewRequest(http.MethodOptions, "/v1/htpasswd", nil)
+	req := httptest.NewRequest(http.MethodOptions, api.GeneratePath, nil)
 	rec := httptest.NewRecorder()
 
 	handler.ServeHTTP(rec, req)
@@ -165,7 +165,7 @@ func TestComposeRoutesServesAPIHealthz(t *testing.T) {
 	t.Parallel()
 
 	handler := newComposedHandler(t)
-	req := httptest.NewRequest(http.MethodGet, "/healthz", nil)
+	req := httptest.NewRequest(http.MethodGet, api.HealthzPath, nil)
 	rec := httptest.NewRecorder()
 
 	handler.ServeHTTP(rec, req)
@@ -186,7 +186,7 @@ func TestComposeRoutesDoesNotFallThroughForUnknownAPIPath(t *testing.T) {
 	t.Parallel()
 
 	handler := newComposedHandler(t)
-	req := httptest.NewRequest(http.MethodGet, "/v1/does-not-exist", nil)
+	req := httptest.NewRequest(http.MethodGet, api.RoutePrefix+"does-not-exist", nil)
 	rec := httptest.NewRecorder()
 
 	handler.ServeHTTP(rec, req)

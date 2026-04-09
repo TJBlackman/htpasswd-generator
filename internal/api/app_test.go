@@ -63,7 +63,7 @@ func TestHealthzIncludesVersion(t *testing.T) {
 	t.Parallel()
 
 	app := newTestApp(t, testConfig())
-	req := httptest.NewRequest(http.MethodGet, "/healthz", nil)
+	req := httptest.NewRequest(http.MethodGet, HealthzPath, nil)
 	rec := httptest.NewRecorder()
 
 	app.Routes().ServeHTTP(rec, req)
@@ -96,7 +96,7 @@ func TestGenerateAcceptsJSON(t *testing.T) {
 		return "alice:test-hash", nil
 	}
 
-	req := httptest.NewRequest(http.MethodPost, "/v1/htpasswd", strings.NewReader(`{"username":" alice ","password":"secret","algorithm":" bcrypt ","bcrypt_cost":11}`))
+	req := httptest.NewRequest(http.MethodPost, GeneratePath, strings.NewReader(`{"username":" alice ","password":"secret","algorithm":" bcrypt ","bcrypt_cost":11}`))
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
 
@@ -141,7 +141,7 @@ func TestGenerateAcceptsURLEncodedForm(t *testing.T) {
 		"password":  {"secret"},
 		"algorithm": {" apr1 "},
 	}
-	req := httptest.NewRequest(http.MethodPost, "/v1/htpasswd", strings.NewReader(values.Encode()))
+	req := httptest.NewRequest(http.MethodPost, GeneratePath, strings.NewReader(values.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	rec := httptest.NewRecorder()
 
@@ -278,7 +278,7 @@ func TestGenerateRejectsUnsupportedMediaType(t *testing.T) {
 
 	app := newTestApp(t, testConfig())
 
-	req := httptest.NewRequest(http.MethodPost, "/v1/htpasswd", strings.NewReader("username=alice"))
+	req := httptest.NewRequest(http.MethodPost, GeneratePath, strings.NewReader("username=alice"))
 	req.Header.Set("Content-Type", "text/plain")
 	rec := httptest.NewRecorder()
 
@@ -339,7 +339,7 @@ func newMultipartRequest(t *testing.T, fields map[string]string, fileField strin
 		t.Fatalf("writer.Close returned error: %v", err)
 	}
 
-	req := httptest.NewRequest(http.MethodPost, "/v1/htpasswd", bytes.NewReader(body.Bytes()))
+	req := httptest.NewRequest(http.MethodPost, GeneratePath, bytes.NewReader(body.Bytes()))
 	req.Header.Set("Content-Type", writer.FormDataContentType())
 	return req
 }

@@ -33,7 +33,7 @@ type Config struct {
 func LoadConfigFromEnv() (Config, error) {
 	cfg := Config{
 		ListenAddr:        ":8080",
-		MaxBodyBytes:      8 * 1024,
+		MaxBodyBytes:      32 * 1024,
 		BcryptCost:        htpasswd.DefaultBcryptCost,
 		SHA2Rounds:        htpasswd.DefaultSHA2Rounds,
 		HashConcurrency:   2,
