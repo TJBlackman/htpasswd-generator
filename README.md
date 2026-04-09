@@ -169,7 +169,7 @@ Health response:
 ```json
 {
   "status": "ok",
-  "version": "v0.0.0-dev"
+  "version": "v1.0.0"
 }
 ```
 
@@ -210,7 +210,7 @@ COMMIT=$(git rev-parse --short=12 HEAD)
 BUILD_TIME=$(git show -s --format=%cI HEAD)
 ```
 
-Local untagged builds can use the defaults from `internal/buildinfo` or pass a prerelease value such as `v0.0.0-dev+$(git rev-parse --short=12 HEAD)`.
+Local untagged builds can use the defaults from `internal/buildinfo` or pass a prerelease value such as `v1.0.0+$(git rev-parse --short=12 HEAD)`.
 
 Build the unified server binary with embedded metadata:
 
@@ -224,7 +224,7 @@ Build the unified server image:
 
 ```bash
 docker build \
-  --build-arg VERSION="${VERSION:-v0.0.0-dev}" \
+  --build-arg VERSION="${VERSION:-v1.0.0}" \
   --build-arg COMMIT="${COMMIT:-unknown}" \
   --build-arg BUILD_TIME="${BUILD_TIME:-unknown}" \
   -t htpasswd-generator:${VERSION:-dev} .

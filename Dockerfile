@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-ARG VERSION=v0.0.0-dev
+ARG VERSION=v1.0.0
 ARG COMMIT=unknown
 ARG BUILD_TIME=unknown
 

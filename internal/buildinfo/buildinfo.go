@@ -1,7 +1,7 @@
 package buildinfo
 
 var (
-	Version   = "v0.0.0-dev"
+	Version   = "v1.0.0"
 	Commit    = "unknown"
 	BuildTime = "unknown"
 )

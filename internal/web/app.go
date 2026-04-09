@@ -169,6 +169,7 @@ func New(logger *slog.Logger, cfg Config) (*App, error) {
 func (a *App) Routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("/static/", a.static)
+	mux.HandleFunc("/favicon.ico", a.handleFavicon)
 	mux.HandleFunc("/", a.handleIndex)
 
 	cop := http.NewCrossOriginProtection()
@@ -180,6 +181,16 @@ func (a *App) Routes() http.Handler {
 	handler = a.recoverPanic(handler)
 
 	return handler
+}
+
+func (a *App) handleFavicon(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	w.Header().Set("Cache-Control", "public, max-age=86400")
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (a *App) handleIndex(w http.ResponseWriter, r *http.Request) {
@@ -408,14 +419,14 @@ func (a *App) limitBody(next http.Handler) http.Handler {
 
 func (a *App) rateLimit(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.URL.Path != "/" {
+			next.ServeHTTP(w, r)
+			return
+		}
+
 		ip := clientIP(r)
 		limiter := a.getVisitorLimiter(ip)
 		if !limiter.Allow() {
-			if strings.HasPrefix(r.URL.Path, "/static/") {
-				http.Error(w, "too many requests", http.StatusTooManyRequests)
-				return
-			}
-
 			data := a.pageDataFromForm(r)
 			data.Error = "Rate limit exceeded. Try again shortly."
 			data.CSRFToken = a.ensureCSRFCookie(w, r)

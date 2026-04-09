@@ -3,6 +3,7 @@ package web
 import (
 	"io"
 	"log/slog"
+	"mime"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -39,6 +40,21 @@ func testConfig() Config {
 		ShutdownTimeout:   5 * time.Second,
 		MaxHeaderBytes:    1 << 20,
 	}
+}
+
+func contentTypeMatches(header string, allowed ...string) bool {
+	mediaType, _, err := mime.ParseMediaType(header)
+	if err != nil {
+		return false
+	}
+
+	for _, candidate := range allowed {
+		if mediaType == candidate {
+			return true
+		}
+	}
+
+	return false
 }
 
 func TestGetIndexSetsCSRFCookie(t *testing.T) {
@@ -157,6 +173,104 @@ func TestGetIndexFallsBackForInvalidQueryParams(t *testing.T) {
 	}
 }
 
+func TestStaticStyleServesCSSContentType(t *testing.T) {
+	t.Parallel()
+
+	app := newTestApp(t, testConfig())
+	req := httptest.NewRequest(http.MethodGet, "/static/style.css", nil)
+	rec := httptest.NewRecorder()
+
+	app.Routes().ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", rec.Code)
+	}
+	if contentType := rec.Header().Get("Content-Type"); !strings.HasPrefix(contentType, "text/css") {
+		t.Fatalf("expected CSS content type, got %q", contentType)
+	}
+}
+
+func TestStaticAppServesJavaScriptContentType(t *testing.T) {
+	t.Parallel()
+
+	app := newTestApp(t, testConfig())
+	req := httptest.NewRequest(http.MethodGet, "/static/app.js", nil)
+	rec := httptest.NewRecorder()
+
+	app.Routes().ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", rec.Code)
+	}
+	if contentType := rec.Header().Get("Content-Type"); !contentTypeMatches(contentType, "text/javascript", "application/javascript") {
+		t.Fatalf("expected JavaScript content type, got %q", contentType)
+	}
+}
+
+func TestFaviconReturnsNoContent(t *testing.T) {
+	t.Parallel()
+
+	app := newTestApp(t, testConfig())
+	req := httptest.NewRequest(http.MethodGet, "/favicon.ico", nil)
+	rec := httptest.NewRecorder()
+
+	app.Routes().ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("expected 204, got %d", rec.Code)
+	}
+	if rec.Body.Len() != 0 {
+		t.Fatalf("expected empty body, got %q", rec.Body.String())
+	}
+	if got := rec.Header().Get("Cache-Control"); got != "public, max-age=86400" {
+		t.Fatalf("expected favicon cache header, got %q", got)
+	}
+	if strings.Contains(rec.Body.String(), "<!doctype html>") {
+		t.Fatal("favicon should not render the HTML page")
+	}
+}
+
+func TestInitialPageLoadKeepsStaticAssetsAvailable(t *testing.T) {
+	t.Parallel()
+
+	cfg := testConfig()
+	cfg.RateRPS = 1
+	cfg.RateBurst = 1
+	app := newTestApp(t, cfg)
+	handler := app.Routes()
+
+	requests := []struct {
+		name       string
+		path       string
+		wantStatus int
+		wantTypes  []string
+	}{
+		{name: "index", path: "/", wantStatus: http.StatusOK, wantTypes: []string{"text/html"}},
+		{name: "favicon", path: "/favicon.ico", wantStatus: http.StatusNoContent},
+		{name: "style", path: "/static/style.css", wantStatus: http.StatusOK, wantTypes: []string{"text/css"}},
+		{name: "script", path: "/static/app.js", wantStatus: http.StatusOK, wantTypes: []string{"text/javascript", "application/javascript"}},
+	}
+
+	for _, tc := range requests {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, tc.path, nil)
+			req.RemoteAddr = "127.0.0.1:8123"
+			rec := httptest.NewRecorder()
+
+			handler.ServeHTTP(rec, req)
+
+			if rec.Code != tc.wantStatus {
+				t.Fatalf("expected %d for %s, got %d", tc.wantStatus, tc.path, rec.Code)
+			}
+			if len(tc.wantTypes) > 0 {
+				if contentType := rec.Header().Get("Content-Type"); !contentTypeMatches(contentType, tc.wantTypes...) {
+					t.Fatalf("expected one of %q, got %q", tc.wantTypes, contentType)
+				}
+			}
+		})
+	}
+}
+
 func TestPostRequiresCSRF(t *testing.T) {
 	t.Parallel()
 
@@ -219,7 +333,7 @@ func TestPostGeneratesResult(t *testing.T) {
 	}
 }
 
-func TestRateLimit(t *testing.T) {
+func TestRateLimitOnlyAppliesToPostRoot(t *testing.T) {
 	t.Parallel()
 
 	cfg := testConfig()
@@ -228,20 +342,64 @@ func TestRateLimit(t *testing.T) {
 	app := newTestApp(t, cfg)
 	handler := app.Routes()
 
-	first := httptest.NewRequest(http.MethodGet, "/", nil)
-	first.RemoteAddr = "127.0.0.1:9999"
-	firstRec := httptest.NewRecorder()
-	handler.ServeHTTP(firstRec, first)
-	if firstRec.Code != http.StatusOK {
-		t.Fatalf("expected first request to pass, got %d", firstRec.Code)
+	for i := range 2 {
+		req := httptest.NewRequest(http.MethodGet, "/", nil)
+		req.RemoteAddr = "127.0.0.1:9999"
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("expected GET / request %d to pass, got %d", i+1, rec.Code)
+		}
 	}
 
-	second := httptest.NewRequest(http.MethodGet, "/", nil)
-	second.RemoteAddr = "127.0.0.1:9999"
+	for i := range 2 {
+		req := httptest.NewRequest(http.MethodGet, "/static/style.css", nil)
+		req.RemoteAddr = "127.0.0.1:9999"
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("expected GET /static/style.css request %d to pass, got %d", i+1, rec.Code)
+		}
+	}
+
+	getReq := httptest.NewRequest(http.MethodGet, "/", nil)
+	getReq.RemoteAddr = "127.0.0.1:9999"
+	getRec := httptest.NewRecorder()
+	handler.ServeHTTP(getRec, getReq)
+
+	cookie := getRec.Result().Cookies()[0]
+	firstPost := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(url.Values{
+		"username":    {"alice"},
+		"password":    {"secret"},
+		"algorithm":   {"bcrypt"},
+		"bcrypt_cost": {"10"},
+		"sha2_rounds": {"5000"},
+		"csrf_token":  {cookie.Value},
+	}.Encode()))
+	firstPost.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	firstPost.RemoteAddr = "127.0.0.1:9999"
+	firstPost.AddCookie(cookie)
+	firstRec := httptest.NewRecorder()
+	handler.ServeHTTP(firstRec, firstPost)
+	if firstRec.Code != http.StatusOK {
+		t.Fatalf("expected first POST / to pass, got %d", firstRec.Code)
+	}
+
+	secondPost := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(url.Values{
+		"username":    {"alice"},
+		"password":    {"secret"},
+		"algorithm":   {"bcrypt"},
+		"bcrypt_cost": {"10"},
+		"sha2_rounds": {"5000"},
+		"csrf_token":  {cookie.Value},
+	}.Encode()))
+	secondPost.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	secondPost.RemoteAddr = "127.0.0.1:9999"
+	secondPost.AddCookie(cookie)
 	secondRec := httptest.NewRecorder()
-	handler.ServeHTTP(secondRec, second)
+	handler.ServeHTTP(secondRec, secondPost)
 	if secondRec.Code != http.StatusTooManyRequests {
-		t.Fatalf("expected second request to be rate-limited, got %d", secondRec.Code)
+		t.Fatalf("expected second POST / to be rate-limited, got %d", secondRec.Code)
 	}
 }
 
