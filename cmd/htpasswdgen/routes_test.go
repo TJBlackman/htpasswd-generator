@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"htpasswd-generator/internal/api"
+	"htpasswd-generator/internal/buildinfo"
 	"htpasswd-generator/internal/web"
 )
 
@@ -175,8 +176,9 @@ func TestComposeRoutesServesAPIHealthz(t *testing.T) {
 	if contentType := rec.Header().Get("Content-Type"); !strings.HasPrefix(contentType, "application/json;") {
 		t.Fatalf("expected JSON content type, got %q", contentType)
 	}
-	if strings.TrimSpace(rec.Body.String()) != `{"status":"ok"}` {
-		t.Fatalf("expected JSON health response, got %q", rec.Body.String())
+	want := `{"status":"ok","version":"` + buildinfo.Version + `"}`
+	if strings.TrimSpace(rec.Body.String()) != want {
+		t.Fatalf("expected JSON health response %q, got %q", want, rec.Body.String())
 	}
 }
 

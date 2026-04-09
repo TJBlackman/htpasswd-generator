@@ -12,10 +12,12 @@ import (
 	"github.com/aws/aws-lambda-go/lambda"
 
 	"htpasswd-generator/internal/api"
+	"htpasswd-generator/internal/buildinfo"
 )
 
 func main() {
 	bootstrapLogger := newLogger(slog.LevelInfo)
+	bootstrapLogger.Info("build metadata", "version", buildinfo.Version, "commit", buildinfo.Commit, "build_time", buildinfo.BuildTime)
 
 	if err := loadDefaultDotEnv(); err != nil {
 		bootstrapLogger.Error("failed to load .env", "err", err)

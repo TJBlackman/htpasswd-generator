@@ -10,11 +10,13 @@ import (
 	"syscall"
 
 	"htpasswd-generator/internal/api"
+	"htpasswd-generator/internal/buildinfo"
 	"htpasswd-generator/internal/web"
 )
 
 func main() {
 	logger := slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
+	logger.Info("build metadata", "version", buildinfo.Version, "commit", buildinfo.Commit, "build_time", buildinfo.BuildTime)
 
 	if err := loadDefaultDotEnv(); err != nil {
 		logger.Error("failed to load .env", "err", err)

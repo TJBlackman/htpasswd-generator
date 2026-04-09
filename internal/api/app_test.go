@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"htpasswd-generator/internal/buildinfo"
 	"htpasswd-generator/internal/htpasswd"
 )
 
@@ -55,6 +56,27 @@ func TestNewUsesProvidedHashSemaphore(t *testing.T) {
 
 	if app.hashSem != shared {
 		t.Fatal("expected app to use provided hash semaphore")
+	}
+}
+
+func TestHealthzIncludesVersion(t *testing.T) {
+	t.Parallel()
+
+	app := newTestApp(t, testConfig())
+	req := httptest.NewRequest(http.MethodGet, "/healthz", nil)
+	rec := httptest.NewRecorder()
+
+	app.Routes().ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d with body %q", rec.Code, rec.Body.String())
+	}
+	if contentType := rec.Header().Get("Content-Type"); !strings.HasPrefix(contentType, "application/json;") {
+		t.Fatalf("expected JSON content type, got %q", contentType)
+	}
+	want := `{"status":"ok","version":"` + buildinfo.Version + `"}`
+	if strings.TrimSpace(rec.Body.String()) != want {
+		t.Fatalf("expected JSON health response %q, got %q", want, rec.Body.String())
 	}
 }
 

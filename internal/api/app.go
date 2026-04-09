@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 
+	"htpasswd-generator/internal/buildinfo"
 	"htpasswd-generator/internal/htpasswd"
 )
 
@@ -41,7 +42,8 @@ type generateResponse struct {
 }
 
 type healthResponse struct {
-	Status string `json:"status"`
+	Status  string `json:"status"`
+	Version string `json:"version"`
 }
 
 type errorEnvelope struct {
@@ -99,7 +101,10 @@ func (a *App) handleHealthz(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeJSON(w, http.StatusOK, healthResponse{Status: "ok"})
+	writeJSON(w, http.StatusOK, healthResponse{
+		Status:  "ok",
+		Version: buildinfo.Version,
+	})
 }
 
 func (a *App) handleGenerate(w http.ResponseWriter, r *http.Request) {

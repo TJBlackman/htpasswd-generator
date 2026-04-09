@@ -36,6 +36,15 @@ Supported settings:
 - `ALLOWED_ORIGINS` default empty for API routes, including when they are served from the normal HTML app; use a comma-separated list with schemes, for example `https://trevorblackman.dev,http://localhost:8080`
 - `LOG_LEVEL` default `INFO` for the API app
 
+## Versioning
+
+Project releases follow SemVer and use annotated Git tags as the source of truth.
+
+- Tag format: `vMAJOR.MINOR.PATCH`
+- Optional SemVer prerelease and build suffixes are allowed when needed.
+- The public API stays on `/v1/htpasswd` for patch and minor releases.
+- A breaking API change should introduce a new route namespace such as `/v2/...` and bump the major version at the same time.
+
 ## Local development
 
 The implementation follows the guide in `plan.md`, but local verification in this workspace was done with Go `1.25.5` because that is the installed toolchain. The Docker image is pinned to Go `1.26.2`.
@@ -176,7 +185,8 @@ Health response:
 
 ```json
 {
-  "status": "ok"
+  "status": "ok",
+  "version": "v0.0.0-dev"
 }
 ```
 
@@ -245,10 +255,51 @@ gofmt -w ./cmd ./internal
 go test ./...
 ```
 
+## Release builds
+
+For release builds, inject the SemVer tag and related metadata explicitly instead of relying on automatic VCS stamping.
+
+Example release inputs:
+
+```bash
+VERSION=$(git describe --tags --exact-match --match 'v[0-9]*')
+COMMIT=$(git rev-parse --short=12 HEAD)
+BUILD_TIME=$(git show -s --format=%cI HEAD)
+```
+
+Local untagged builds can use the defaults from `internal/buildinfo` or pass a prerelease value such as `v0.0.0-dev+$(git rev-parse --short=12 HEAD)`.
+
+Build the HTML app binary with embedded metadata:
+
+```bash
+go build -trimpath -ldflags="-s -w -X htpasswd-generator/internal/buildinfo.Version=${VERSION} -X htpasswd-generator/internal/buildinfo.Commit=${COMMIT} -X htpasswd-generator/internal/buildinfo.BuildTime=${BUILD_TIME}" -o ./dist/htpasswdgen ./cmd/htpasswdgen
+```
+
+Build the API app binary with embedded metadata:
+
+```bash
+go build -trimpath -ldflags="-s -w -X htpasswd-generator/internal/buildinfo.Version=${VERSION} -X htpasswd-generator/internal/buildinfo.Commit=${COMMIT} -X htpasswd-generator/internal/buildinfo.BuildTime=${BUILD_TIME}" -o ./dist/htpasswdapi ./cmd/htpasswdapi
+```
+
 ## Container
 
 Build the existing HTML app image:
 
 ```bash
-docker build -t htpasswd-generator .
+docker build \
+  --build-arg VERSION="${VERSION:-v0.0.0-dev}" \
+  --build-arg COMMIT="${COMMIT:-unknown}" \
+  --build-arg BUILD_TIME="${BUILD_TIME:-unknown}" \
+  -t htpasswd-generator:${VERSION:-dev} .
+```
+
+Build the API image:
+
+```bash
+docker build \
+  --build-arg VERSION="${VERSION:-v0.0.0-dev}" \
+  --build-arg COMMIT="${COMMIT:-unknown}" \
+  --build-arg BUILD_TIME="${BUILD_TIME:-unknown}" \
+  -f Dockerfile.api \
+  -t htpasswd-generator-api:${VERSION:-dev} .
 ```

@@ -1,7 +1,15 @@
 # syntax=docker/dockerfile:1
 
+ARG VERSION=v0.0.0-dev
+ARG COMMIT=unknown
+ARG BUILD_TIME=unknown
+
 FROM golang:1.26.2-alpine AS build
 WORKDIR /src
+
+ARG VERSION
+ARG COMMIT
+ARG BUILD_TIME
 
 RUN apk add --no-cache ca-certificates
 
@@ -9,9 +17,18 @@ COPY go.mod go.sum ./
 RUN go mod download
 
 COPY . ./
-RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/htpasswdgen ./cmd/htpasswdgen
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X htpasswd-generator/internal/buildinfo.Version=${VERSION} -X htpasswd-generator/internal/buildinfo.Commit=${COMMIT} -X htpasswd-generator/internal/buildinfo.BuildTime=${BUILD_TIME}" -o /out/htpasswdgen ./cmd/htpasswdgen
 
 FROM alpine:3.23
+
+ARG VERSION
+ARG COMMIT
+ARG BUILD_TIME
+
+LABEL org.opencontainers.image.version="${VERSION}"
+LABEL org.opencontainers.image.revision="${COMMIT}"
+LABEL org.opencontainers.image.created="${BUILD_TIME}"
+
 RUN apk add --no-cache ca-certificates && adduser -D -H -u 10001 appuser
 
 USER 10001
